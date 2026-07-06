@@ -1774,4 +1774,128 @@ body.barcode-scanner-active #medication-modal {
   cursor: nwse-resize;
 }
 
+/* Redesigned History Dashboard Stats */
+.dashboard-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.12);
+}
+
+.stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.stat-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.stat-value {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-family: var(--font-english);
+}
+
+/* Dynamic Weekly Chart adjustments */
+.chart-bar-wrapper {
+  width: 12% !important;
+  height: 100% !important;
+}
+
+.chart-bar-container {
+  height: calc(100% - 24px);
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+}
+
+.chart-day-label {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 6px;
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+/* Medications Adherence List */
+.meds-adherence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.med-adherence-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.med-adherence-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.med-adherence-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.med-adherence-rate {
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: var(--font-english);
+}
+
+.med-adherence-bar-bg {
+  width: 100%;
+  height: 8px;
+  background-color: var(--border-color);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.med-adherence-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6 0%, #10b981 100%);
+  border-radius: 4px;
+  width: 0%;
+  transition: width 0.8s ease-in-out;
+}
+
+
 

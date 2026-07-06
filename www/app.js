@@ -566,8 +566,21 @@ class MedicationTracker {
   renderHistoryAndStats(meds, logs) {
     const historyList = document.getElementById('history-log-list');
     const chartBars = document.getElementById('chart-bars');
+    const medsAdherenceList = document.getElementById('meds-adherence-list');
 
-    // Render log items in descending actionTime order
+    // 1. Calculate and Render Dashboard Summary Statistics
+    const takenLogsCount = logs.filter(l => l.status === 'taken').length;
+    const missedLogsCount = logs.filter(l => l.status === 'missed').length;
+    const skippedLogsCount = logs.filter(l => l.status === 'skipped').length;
+    const totalExpectedLogs = takenLogsCount + missedLogsCount + skippedLogsCount;
+    const overallAdherence = totalExpectedLogs > 0 ? Math.round((takenLogsCount / totalExpectedLogs) * 100) : 0;
+
+    document.getElementById('dash-adherence-rate').innerText = `${overallAdherence}%`;
+    document.getElementById('dash-taken-count').innerText = takenLogsCount;
+    document.getElementById('dash-missed-count').innerText = missedLogsCount;
+    document.getElementById('dash-skipped-count').innerText = skippedLogsCount;
+
+    // 2. Render Log Items (Recent Activity)
     const sortedLogs = [...logs].sort((a, b) => b.actionTime - a.actionTime).slice(0, 30); // show last 30 entries
 
     if (sortedLogs.length === 0) {
@@ -610,7 +623,7 @@ class MedicationTracker {
       historyList.innerHTML = html;
     }
 
-    // Generate Chart for last 7 days (Saturday - Friday or past 7 days)
+    // 3. Generate Dynamic Weekly Chart (Last 7 Days)
     const now = new Date();
     const last7Days = [];
     for (let i = 6; i >= 0; i--) {
@@ -619,42 +632,72 @@ class MedicationTracker {
       last7Days.push(this.getLocalDateString(d));
     }
 
-    // Group logs by date
+    const dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     let chartHtml = '';
+    
     last7Days.forEach(dateStr => {
       const dayLogs = logs.filter(l => l.date === dateStr);
-      
-      // Calculate how many doses are configured on that weekday
-      const dayOfWeek = new Date(dateStr).getDay();
-      let totalSched = 0;
-      meds.forEach(m => {
-        if (m.frequency !== '0') {
-          totalSched += m.times.length;
-        }
-      });
-
-      // Taken logs on this day
-      const takenCount = dayLogs.filter(l => l.status === 'taken').length;
+      const dayTaken = dayLogs.filter(l => l.status === 'taken').length;
+      const dayExpected = dayLogs.filter(l => l.status === 'taken' || l.status === 'missed' || l.status === 'skipped').length;
       
       let rate = 0;
-      if (totalSched > 0) {
-        rate = Math.min(100, Math.round((takenCount / totalSched) * 100));
-      } else if (takenCount > 0) {
-        rate = 100; // if taken but none scheduled (asneeded)
+      if (dayExpected > 0) {
+        rate = Math.round((dayTaken / dayExpected) * 100);
+      } else if (dayTaken > 0) {
+        rate = 100;
       }
 
+      const d = new Date(dateStr);
+      const dayLabel = dayNames[d.getDay()];
       const isSuccess = rate >= 80;
+
       chartHtml += `
         <div class="chart-bar-wrapper">
-          <div class="chart-bar-fill ${isSuccess ? 'success' : ''}" style="height: ${rate}%" title="${dateStr}: ${rate}%">
-            <span class="chart-bar-val">${rate}%</span>
+          <div class="chart-bar-container">
+            <div class="chart-bar-fill ${isSuccess ? 'success' : ''}" style="height: ${rate}%" title="${dateStr}: ${rate}%">
+              <span class="chart-bar-val">${rate}%</span>
+            </div>
           </div>
+          <span class="chart-day-label">${dayLabel}</span>
         </div>
       `;
     });
     chartBars.innerHTML = chartHtml;
 
-    // Populate the track medication dropdown for the custom tracker
+    // 4. Render Medication Breakdown List
+    if (meds.length === 0) {
+      medsAdherenceList.innerHTML = `<p class="text-sm text-muted text-center py-4">لا توجد أدوية مضافة حالياً لحساب التزامها.</p>`;
+    } else {
+      let medsAdherenceHtml = '';
+      meds.forEach(med => {
+        const medLogs = logs.filter(l => l.medId === med.id);
+        const taken = medLogs.filter(l => l.status === 'taken').length;
+        const expected = medLogs.filter(l => l.status === 'taken' || l.status === 'missed' || l.status === 'skipped').length;
+        const rate = expected > 0 ? Math.round((taken / expected) * 100) : 100; // 100% by default if no schedules logged yet
+
+        let progressColor = 'linear-gradient(90deg, #ef4444 0%, #f87171 100%)'; // Red
+        if (rate >= 80) {
+          progressColor = 'linear-gradient(90deg, #10b981 0%, #34d399 100%)'; // Green
+        } else if (rate >= 50) {
+          progressColor = 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%)'; // Amber
+        }
+
+        medsAdherenceHtml += `
+          <div class="med-adherence-item">
+            <div class="med-adherence-info">
+              <span class="med-adherence-name">${med.name} <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: normal;">(${med.dosage})</span></span>
+              <span class="med-adherence-rate" style="color: ${rate >= 80 ? 'var(--accent-success)' : rate >= 50 ? 'var(--accent-warning)' : 'var(--accent-danger)'}">${rate}%</span>
+            </div>
+            <div class="med-adherence-bar-bg">
+              <div class="med-adherence-bar-fill" style="width: ${rate}%; background: ${progressColor}"></div>
+            </div>
+          </div>
+        `;
+      });
+      medsAdherenceList.innerHTML = medsAdherenceHtml;
+    }
+
+    // 5. Populate Custom Tracker Dropdown
     const trackSelect = document.getElementById('track-med-select');
     const currentVal = trackSelect.value;
     trackSelect.innerHTML = '<option value="">-- اختر الدواء --</option>';
@@ -667,8 +710,8 @@ class MedicationTracker {
     if (meds.some(m => m.id === currentVal)) {
       trackSelect.value = currentVal;
     }
-    
-    // Set default dates if empty
+
+    // Set Default Dates for custom tracker if not set
     const startDateInput = document.getElementById('track-start-date');
     const endDateInput = document.getElementById('track-end-date');
     if (!startDateInput.value) {
@@ -680,7 +723,7 @@ class MedicationTracker {
       endDateInput.value = this.getLocalDateString(new Date());
     }
 
-    // Update custom tracker calculation if showing
+    // Recalculate custom tracker if showing
     if (trackSelect.value) {
       this.calculateCustomAdherence();
     }

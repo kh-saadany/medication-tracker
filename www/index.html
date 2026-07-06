@@ -106,23 +106,56 @@
         </div>
       </section>
 
-      <!-- Tab 3: History & Reports -->
+      <!-- Tab 3: History & Reports (Redesigned Dashboard) -->
       <section id="tab-history" class="tab-view">
-        <div class="card shadow-md">
-          <h3>معدل الالتزام التاريخي 📊</h3>
-          <div class="adherence-chart-container">
-            <div id="chart-bars" class="chart-bars-flex">
-              <!-- Dynamically populated chart bars -->
+        <!-- Dashboard Summary Statistics Grid -->
+        <div class="dashboard-stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">📈</div>
+            <div class="stat-info">
+              <span class="stat-label">الالتزام العام</span>
+              <span class="stat-value" id="dash-adherence-rate">0%</span>
             </div>
           </div>
-          <div class="chart-legend">
-            <span>السبت</span>
-            <span>الأحد</span>
-            <span>الاثنين</span>
-            <span>الثلاثاء</span>
-            <span>الأربعاء</span>
-            <span>الخميس</span>
-            <span>الجمعة</span>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">✅</div>
+            <div class="stat-info">
+              <span class="stat-label">جرعات مكتملة</span>
+              <span class="stat-value" id="dash-taken-count">0</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;">❌</div>
+            <div class="stat-info">
+              <span class="stat-label">جرعات فائتة</span>
+              <span class="stat-value" id="dash-missed-count">0</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b;">⚠️</div>
+            <div class="stat-info">
+              <span class="stat-label">جرعات ملغاة</span>
+              <span class="stat-value" id="dash-skipped-count">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weekly Chart Card -->
+        <div class="card shadow-md">
+          <h3 style="font-size: 1.05rem; font-weight: 700;">معدل الالتزام اليومي (آخر 7 أيام) 📊</h3>
+          <div class="adherence-chart-container" style="height: 160px; margin-top: 15px;">
+            <div id="chart-bars" class="chart-bars-flex">
+              <!-- Dynamically populated chart bars with integrated day labels -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Medication Adherence Breakdown Card -->
+        <div class="card shadow-md mt-4">
+          <h3 style="font-size: 1.05rem; font-weight: 700;">معدل الالتزام حسب الدواء 💊</h3>
+          <p class="text-xs text-muted mt-1">نسبة التزامك بتناول كل دواء من الأدوية النشطة حالياً.</p>
+          <div id="meds-adherence-list" class="meds-adherence-list mt-4">
+            <!-- Dynamically populated medication progress bars -->
           </div>
         </div>
 
