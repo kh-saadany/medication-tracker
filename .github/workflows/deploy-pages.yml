@@ -3,7 +3,7 @@ name: Deploy iOS PWA to GitHub Pages
 on:
   push:
     branches:
-      - main
+      - ios-pwa
   workflow_dispatch:
 
 permissions:
