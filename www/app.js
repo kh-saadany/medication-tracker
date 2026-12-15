@@ -38,7 +38,7 @@ class MedicationTracker {
     await this.initDatabase();
 
     // 2. Initialize Capacitor native settings if available
-    this.initCapacitor();
+    await this.initCapacitor();
 
     // 3. Register Service Worker
     this.registerServiceWorker();
@@ -141,8 +141,8 @@ class MedicationTracker {
     }
   }
 
-  initCapacitor() {
-    const { LocalNotifications } = window.Capacitor ? window.Capacitor.Plugins : {};
+  async initCapacitor() {
+    const { LocalNotifications, BgActionSync } = window.Capacitor ? window.Capacitor.Plugins : {};
     if (!LocalNotifications) return;
 
     // Request permissions for native notifications
@@ -151,13 +151,13 @@ class MedicationTracker {
       this.updateNotificationPermissionStatus();
     });
 
-    // Register native action types
-    LocalNotifications.registerActionTypes({
+    // Register native action types ('taken' runs in background without opening the app)
+    await LocalNotifications.registerActionTypes({
       types: [
         {
           id: 'MED_ACTION',
           actions: [
-            { id: 'taken', title: 'تم التناول ✅', foreground: true },
+            { id: 'taken', title: 'تم التناول ✅', foreground: false },
             { id: 'snooze', title: 'تأجيل 5 دقائق ⏳', foreground: true }
           ]
         }
@@ -173,6 +173,42 @@ class MedicationTracker {
       
       this.handleNotificationAction({ action: actionId, medId: medId, alarmTime: alarmTime });
     });
+
+    // Sync any 'taken' actions performed from notification shade while app was closed/backgrounded
+    if (BgActionSync) {
+      await this.syncBackgroundTakenActions();
+      BgActionSync.addListener('bgTakenAction', () => {
+        this.syncBackgroundTakenActions();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.syncBackgroundTakenActions();
+        }
+      });
+    }
+  }
+
+  async syncBackgroundTakenActions() {
+    const { BgActionSync } = window.Capacitor ? window.Capacitor.Plugins : {};
+    if (!BgActionSync || !this.db) return;
+
+    try {
+      const result = await BgActionSync.consumePendingTakenActions();
+      const actions = result && Array.isArray(result.actions) ? result.actions : [];
+      if (actions.length === 0) return;
+
+      for (const item of actions) {
+        await this.handleNotificationAction({
+          action: 'taken',
+          medId: item.medId,
+          alarmTime: item.alarmTime,
+          date: item.date,
+          actionTime: item.actionTime
+        });
+      }
+    } catch (err) {
+      console.error('Failed to sync background taken actions:', err);
+    }
   }
 
   async scheduleNativeAlarmsForMedication(med) {
@@ -907,28 +943,32 @@ class MedicationTracker {
     }
   }
 
-  async handleNotificationAction({ action, medId, alarmTime }) {
+  async handleNotificationAction({ action, medId, alarmTime, date, actionTime }) {
     if (!this.db) return;
     const now = new Date();
-    const todayStr = this.getLocalDateString(now);
-    const logId = `${medId}-${todayStr}-${alarmTime}`;
+    const targetDate = date || this.getLocalDateString(now);
+    const targetActionTime = actionTime || now.getTime();
+    const logId = `${medId}-${targetDate}-${alarmTime}`;
 
     if (action === 'taken') {
       const med = await this.dbQuery('medications', 'get', null, medId);
       if (med) {
+        const existingLog = await this.dbQuery('adherence_log', 'get', null, logId);
+        const alreadyTaken = existingLog && existingLog.status === 'taken';
+
         const logEntry = {
           id: logId,
           medId: medId,
           medName: med.name,
           scheduledTime: alarmTime,
-          date: todayStr,
+          date: targetDate,
           status: 'taken',
-          actionTime: now.getTime()
+          actionTime: targetActionTime
         };
         await this.dbQuery('adherence_log', 'put', logEntry);
         
-        // Decrement stock
-        if (med.stock !== undefined && med.stock !== '' && med.stock > 0) {
+        // Decrement stock only if not already marked taken
+        if (!alreadyTaken && med.stock !== undefined && med.stock !== '' && med.stock > 0) {
           med.stock = med.stock - 1;
           await this.dbQuery('medications', 'put', med);
         }
