@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -44,43 +45,75 @@ jobs:
         run: |
           npx cap sync android
 
-      - name: Decode Keystore
+      - name: Decode Signing Bundle
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "ERROR: KEYSTORE_BASE64 secret is empty or not set!"
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "ERROR: SIGNING_BUNDLE secret is empty or not set! Please add SIGNING_BUNDLE in Settings > Secrets and variables > Actions."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > release.keystore
-          ls -lh release.keystore
+          python3 - <<'PY'
+          import base64, json, os, subprocess
+
+          raw = os.environ["SIGNING_BUNDLE"].strip()
+          data = json.loads(raw)
+
+          ks_b64 = "".join(data["keystore_base64"].split())
+          alias = data["key_alias"].strip()
+          ks_pass = data["keystore_password"].strip()
+          key_pass = data["key_password"].strip()
+
+          with open("release.keystore", "wb") as f:
+              f.write(base64.b64decode(ks_b64))
+
+          # Mask sensitive values in logs
+          print(f"::add-mask::{ks_pass}")
+          print(f"::add-mask::{key_pass}")
+
+          # Verify keystore integrity with JDK keytool
+          subprocess.run(
+              ["keytool", "-list", "-keystore", "release.keystore", "-storepass", ks_pass, "-alias", alias],
+              check=True,
+              stdout=subprocess.DEVNULL,
+          )
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
+              env_f.write(f"KEY_ALIAS={alias}\n")
+              env_f.write(f"KEYSTORE_PASSWORD={ks_pass}\n")
+              env_f.write(f"KEY_PASSWORD={key_pass}\n")
+          PY
+          echo "Keystore decoded and verified successfully."
 
       - name: Build APK (Release)
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.2.0
 
-      - name: Sign Release APK
-        env:
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Align & Sign Release APK
         run: |
-          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -r | head -n 1)
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -r | head -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -r | head -n 1)
           APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -n "$APK_PATH" ]; then
-            echo "Signing $APK_PATH..."
-            $APKSIGNER sign \
-              --ks release.keystore \
-              --ks-key-alias "$KEY_ALIAS" \
-              --ks-pass pass:"$KEYSTORE_PASSWORD" \
-              --key-pass pass:"$KEY_PASSWORD" \
-              "$APK_PATH"
-          else
+          if [ -z "$APK_PATH" ]; then
             echo "No APK found to sign!"
             exit 1
           fi
+          echo "Aligning $APK_PATH..."
+          "$ZIPALIGN" -p -f 4 "$APK_PATH" "${APK_PATH}.aligned"
+          mv "${APK_PATH}.aligned" "$APK_PATH"
+          echo "Signing $APK_PATH..."
+          "$APKSIGNER" sign \
+            --ks release.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            "$APK_PATH"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
       - name: Rename APK to reflect version
         run: |
